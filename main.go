@@ -1,0 +1,161 @@
+// mcpwarden: a local guard between an AI agent and an untrusted MCP server. See README.md.
+package main
+
+import (
+	"bufio"
+	"context"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/greenclaw/mcpwarden/core"
+)
+
+const usage = `usage: mcpwarden [-dir DIR] <command> [NAME]   (NAME: a server under $MCPWARDEN_ROOT, default ~/.config/mcpwarden/servers)
+  serve                 MCP stdio server for Claude Code (default)
+  login                 connect once (browser login if needed) and exit
+  tools                 list exposed tools (pinned + allowlisted)
+  call TOOL [JSON]      call an exposed tool, print result JSON
+  review                show what changed since the last review, then ask to pin it (terminal only)
+  check [-hook]         compare upstream with mcpwarden.lock.json, change nothing (exit 3 on
+                        quarantine; changes the model never sees are shown, exit 0;
+                        -hook: SessionStart hook JSON, always exit 0)`
+
+func main() {
+	dir := flag.String("dir", ".", "project dir holding mcpwarden.json and mcpwarden.lock.json")
+	flag.Usage = func() { fmt.Fprintln(os.Stderr, usage) }
+	flag.Parse()
+	args := flag.Args()
+	cmd := "serve"
+	if len(args) > 0 {
+		cmd, args = args[0], args[1:]
+	}
+	// "mcpwarden review acme": a server name instead of -dir, resolved under the servers root.
+	if named[cmd] && len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		dirSet := false
+		flag.Visit(func(f *flag.Flag) { dirSet = dirSet || f.Name == "dir" })
+		d, err := serverDir(serversRoot(), args[0])
+		if err == nil && dirSet {
+			err = fmt.Errorf("give either -dir or a server name, not both")
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "mcpwarden:", err)
+			os.Exit(1)
+		}
+		*dir, args = d, args[1:]
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	paths, err := core.DefaultPaths(*dir)
+	if err == nil {
+		err = run(ctx, paths, cmd, args)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "mcpwarden:", err)
+		os.Exit(1)
+	}
+}
+
+var named = map[string]bool{"serve": true, "login": true, "tools": true, "review": true, "check": true}
+
+// serversRoot holds one directory per guarded server: $MCPWARDEN_ROOT or ~/.config/mcpwarden/servers.
+func serversRoot() string {
+	if r := os.Getenv("MCPWARDEN_ROOT"); r != "" {
+		return r
+	}
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".config", "mcpwarden", "servers")
+}
+
+// serverDir resolves a server name under root; a name is one plain path segment.
+func serverDir(root, name string) (string, error) {
+	if !safeName.MatchString(name) || name == "." || name == ".." || strings.HasPrefix(name, "-") {
+		return "", fmt.Errorf("%q is not a server name", name)
+	}
+	return filepath.Join(root, name), nil
+}
+
+func run(ctx context.Context, p core.Paths, cmd string, args []string) error {
+	switch cmd {
+	case "serve", "login", "tools", "call", "review", "check":
+	default:
+		flag.Usage()
+		return fmt.Errorf("unknown command %q", cmd)
+	}
+	core.Interactive = cmd == "login"
+	if cmd == "serve" {
+		core.OnDrift = func(diff string) { macNotify(p, len(driftHeadlines(diff))) }
+	}
+	hook := cmd == "check" && len(args) > 0 && args[0] == "-hook"
+	if hook { // a SessionStart hook must not hang the session
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 25*time.Second)
+		defer cancel()
+	}
+	if cmd == "review" && !isTerminal(os.Stdin) {
+		return fmt.Errorf("review needs a person at a terminal (stdin is not a TTY); an agent cannot pin")
+	}
+	g, err := core.Open(ctx, p)
+	if err != nil {
+		if hook {
+			return emit(failureNotice(serverName(p), err))
+		}
+		return err
+	}
+	defer g.Close()
+	switch cmd {
+	case "serve":
+		return serveMCP(ctx, g)
+	case "login":
+		fmt.Fprintln(os.Stderr, "mcpwarden: logged in, upstream reachable")
+	case "tools":
+		cliTools(g)
+	case "call":
+		if len(args) < 1 {
+			return fmt.Errorf("call needs a tool name")
+		}
+		return cliCall(ctx, g, args[0], strings.Join(args[1:], " "))
+	case "check":
+		d, _ := g.Pending()
+		rv, lv := g.Versions()
+		if d.Quarantine == "" && d.Unseen == 0 {
+			if !hook {
+				fmt.Fprintln(os.Stderr, "mcpwarden: upstream matches mcpwarden.lock.json")
+			}
+			return nil
+		}
+		hint := g.ReviewHint(filepath.Dir(p.Config))
+		switch {
+		case hook && d.Quarantine != "":
+			return emit(quarantineNotice(serverName(p), driftHeadlines(d.Quarantine), hint))
+		case hook:
+			return emit(unseenNotice(serverName(p), driftHeadlines(d.OnPin+d.Info), len(driftHeadlines(d.OnPin)), hint))
+		}
+		printDrift(os.Stderr, os.Stderr, d, versionLine(serverName(p), rv, lv))
+		if d.Quarantine != "" {
+			os.Exit(3)
+		}
+	case "review":
+		d, live := g.Pending()
+		rv, lv := g.Versions()
+		if d.Quarantine == "" && d.Unseen == 0 {
+			fmt.Fprintln(os.Stderr, "mcpwarden: upstream matches mcpwarden.lock.json, nothing to review")
+			return nil
+		}
+		printDrift(os.Stderr, os.Stderr, d, versionLine(serverName(p), rv, lv))
+		fmt.Fprint(os.Stderr, "\nPin this reviewed state? [y/N] ")
+		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+		if strings.TrimSpace(strings.ToLower(line)) != "y" {
+			return fmt.Errorf("not pinned; the server stays quarantined")
+		}
+		if err := g.Approve(live); err != nil {
+			return err
+		}
+		fmt.Fprintln(os.Stderr, "mcpwarden: mcpwarden.lock.json updated")
+	}
+	return nil
+}

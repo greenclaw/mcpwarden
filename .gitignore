@@ -1,0 +1,10 @@
+.claude/
+.env*
+*.token
+/bin/
+/mcpwarden
+audit.jsonl
+mcpwarden.json
+mcpwarden.lock.json
+mcpwarden.lock.json.tmp
+token.json

@@ -1,0 +1,16 @@
+{
+  "upstream": "https://mcp.example.com/mcp",
+  "allowed_hosts": [
+    "mcp.example.com",
+    "auth.example.com"
+  ],
+  "allow": [
+    "list_items",
+    "get_item"
+  ],
+  "summaries": {},
+  "pass_instructions": false,
+  "deny": [],
+  "call_timeout_seconds": 60,
+  "review_hint": "run `mcpwarden -dir <this dir> approve`"
+}
