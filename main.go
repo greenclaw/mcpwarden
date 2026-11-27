@@ -20,7 +20,9 @@ const usage = `usage: mcpwarden [-dir DIR] <command> [NAME]   (NAME: a server un
   login                 connect once (browser login if needed) and exit
   tools                 list exposed tools (pinned + allowlisted)
   call TOOL [JSON]      call an exposed tool, print result JSON
-  review                show what changed since the last review, then ask to pin it (terminal only)
+  review [-out FILE]    show what changed since the last review, then ask to pin it (terminal only);
+                        -out: write the pinned state to FILE instead of the lock (which stays as it
+                        is, so DIR may be read-only) and print the sha256 of the bytes written
   check [-hook]         compare upstream with mcpwarden.lock.json, change nothing (exit 3 on
                         quarantine; changes the model never sees are shown, exit 0;
                         -hook: SessionStart hook JSON, always exit 0)`
@@ -140,6 +142,10 @@ func run(ctx context.Context, p core.Paths, cmd string, args []string) error {
 			os.Exit(3)
 		}
 	case "review":
+		out, err := reviewOut(args)
+		if err != nil {
+			return err
+		}
 		d, live := g.Pending()
 		rv, lv := g.Versions()
 		if d.Quarantine == "" && d.Unseen == 0 {
@@ -152,10 +158,31 @@ func run(ctx context.Context, p core.Paths, cmd string, args []string) error {
 		if strings.TrimSpace(strings.ToLower(line)) != "y" {
 			return fmt.Errorf("not pinned; the server stays quarantined")
 		}
+		if out != "" {
+			sum, err := live.SaveSum(out)
+			if err != nil {
+				return err
+			}
+			g.Audit.Log("approve", "", nil, len(live.Tools), "pinned state written to -out")
+			fmt.Fprintln(os.Stderr, "mcpwarden: pinned state written to", out)
+			fmt.Println(sum)
+			return nil
+		}
 		if err := g.Approve(live); err != nil {
 			return err
 		}
 		fmt.Fprintln(os.Stderr, "mcpwarden: mcpwarden.lock.json updated")
 	}
 	return nil
+}
+
+// reviewOut parses review's only option, -out FILE.
+func reviewOut(args []string) (string, error) {
+	switch {
+	case len(args) == 0:
+		return "", nil
+	case len(args) == 2 && args[0] == "-out" && args[1] != "":
+		return args[1], nil
+	}
+	return "", fmt.Errorf("review takes only -out FILE, got %q", args)
 }

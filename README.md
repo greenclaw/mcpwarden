@@ -26,6 +26,10 @@ mcpwarden review acme     # read every tool, pin what you saw
 claude mcp add -s local acme -- "$(command -v mcpwarden)" serve acme
 ```
 
+`review -out FILE` reads the config and the lock from the server dir but writes the pinned state to FILE and prints the
+sha256 of the bytes it wrote. The server dir can then stay read-only (root-owned, say), and an installer can check that the
+file it installs is the one you pinned.
+
 ## Why it exists
 
 Four things make a third-party MCP server risky. Each has a fix you can check in the code:

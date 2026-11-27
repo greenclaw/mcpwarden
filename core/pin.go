@@ -98,11 +98,23 @@ func LoadLock(path string) (*Lock, error) {
 }
 
 func (l *Lock) Save(path string) error {
+	_, err := l.SaveSum(path)
+	return err
+}
+
+// SaveSum writes the lock and returns the sha256 of the bytes written, not of a re-read file:
+// a caller holding the sum can tell when someone replaced the file after the write.
+func (l *Lock) SaveSum(path string) (string, error) {
 	b, err := json.MarshalIndent(l, "", "  ")
 	if err != nil {
-		return err
+		return "", err
 	}
-	return os.WriteFile(path, append(b, '\n'), 0o644)
+	b = append(b, '\n')
+	if err := os.WriteFile(path, b, 0o644); err != nil {
+		return "", err
+	}
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:]), nil
 }
 
 // change is one difference between the lock and upstream.
