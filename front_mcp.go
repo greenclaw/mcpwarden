@@ -16,7 +16,7 @@ func serveMCP(ctx context.Context, g *core.Guard) error {
 	srv := mcp.NewServer(&mcp.Implementation{Name: "mcpwarden", Version: "0.0.1"},
 		&mcp.ServerOptions{Instructions: g.Instructions()})
 	var mu sync.Mutex
-	exposed := map[string]bool{}
+	exposed := map[string]bool{} // nosemgrep: trailofbits.go.iterate-over-empty-map.iterate-over-empty-map -- reassigned to the live tool set on every sync
 	sync := func() {
 		mu.Lock()
 		defer mu.Unlock()

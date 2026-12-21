@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -439,6 +440,27 @@ func (g *Guard) Pending() (Drift, *Lock) {
 	g.mu.RLock()
 	defer g.mu.RUnlock()
 	return g.drift, g.live
+}
+
+// CanPin says why Approve could not write the lock and how to pin instead, so the person is not asked
+// a question whose answer is lost; nil when it can. It opens the lock without changing it.
+// ponytail: a lock that is a dangling symlink is probed in the link's directory, not the target's; Approve still reports
+// that failure after the question.
+func (g *Guard) CanPin() error {
+	f, err := os.OpenFile(g.paths.Lock, os.O_WRONLY, 0)
+	if errors.Is(err, os.ErrNotExist) { // first pin: Approve has to create the lock
+		if f, err = os.CreateTemp(filepath.Dir(g.paths.Lock), ".mcpwarden-*"); err == nil {
+			defer os.Remove(f.Name())
+		}
+	}
+	if err == nil {
+		return f.Close()
+	}
+	how := "have whoever owns it install what `review -out FILE` writes"
+	if g.cfg.ReviewHint != "" {
+		how += ", or " + g.cfg.ReviewHint
+	}
+	return fmt.Errorf("cannot pin here: %w; %s", err, how)
 }
 
 // Approve pins live (from Pending), so a list_changed during the prompt

@@ -53,6 +53,6 @@ flowchart TB
 
 - `ls -l /usr/local/bin/mcpwarden /etc/mcpwarden/acme` shows root as owner.
 - A fresh `claude -p "list your tools"` shows only the allowlisted tools of the server.
-- `echo y | mcpwarden -dir /etc/mcpwarden/acme review` fails (no terminal), and running it at a terminal fails to write
-  the root-owned lock.
+- `echo y | mcpwarden -dir /etc/mcpwarden/acme review` fails (no terminal), and running it at a terminal with changes to
+  review refuses before asking, because the lock is root-owned.
 - Corrupting a hash in your review copy and running `mcpwarden -dir ~/mcpwarden-review/acme check` exits 3.
