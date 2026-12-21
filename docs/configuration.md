@@ -40,7 +40,7 @@ mcpwarden [-dir DIR] <command>
 | `login` | Connect once; opens a browser for OAuth if there is no valid token | 1 on error |
 | `tools` | Print exposed tools with your summaries | 0 |
 | `call TOOL [JSON]` | Call an exposed tool, print the result JSON | 1 if refused or failed |
-| `review` | Show the server versions and every change since the last review, in colour on a terminal, then ask to pin it; refuses without a terminal | 1 if not pinned |
+| `review` | Show the server versions and every change since the last review, in colour on a terminal, then ask to pin it; refuses without a terminal, and before asking when it cannot write the lock (`-out FILE` writes the pins elsewhere) | 1 if not pinned |
 | `check` | Compare upstream with the lock, change nothing, print the diff | 0 clean or only drift the model never sees, 3 quarantine, 1 error |
 | `check -hook` | SessionStart hook JSON; never fails the hook | 0 |
 
