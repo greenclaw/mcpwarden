@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -28,6 +30,8 @@ func TestHeaderMismatchIsNotRetried(t *testing.T) {
 
 	var armed atomic.Bool
 	var calls, lists atomic.Int64
+	var failMethod atomic.Value // method answered with failCode, when set
+	var failCode atomic.Int64
 	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		r.Body = io.NopCloser(bytes.NewReader(b))
@@ -41,6 +45,10 @@ func TestHeaderMismatchIsNotRetried(t *testing.T) {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(code)
 			json.NewEncoder(w).Encode(v)
+		}
+		if failMethod.Load() == m.Method {
+			reply(http.StatusBadRequest, map[string]any{"error": map[string]any{"code": failCode.Load(), "message": "forced"}})
+			return
 		}
 		if armed.Load() && m.Method == "tools/list" {
 			lists.Add(1)
@@ -96,5 +104,24 @@ func TestHeaderMismatchIsNotRetried(t *testing.T) {
 	}
 	if res, err := g.Call(ctx, "good", args); err != nil || res.IsError {
 		t.Fatalf("the next call must work: %v %+v", err, res)
+	}
+
+	// Only that code on tools/call is rewritten; everything else reaches the caller as it was.
+	armed.Store(false)
+	var wire *jsonrpc.Error
+	failCode.Store(jsonrpc.CodeInvalidParams)
+	failMethod.Store("tools/call")
+	if _, err = g.Call(ctx, "good", args); !errors.As(err, &wire) || wire.Code != jsonrpc.CodeInvalidParams {
+		t.Fatalf("another error code was rewritten: %v", err)
+	}
+	failCode.Store(mcp.CodeHeaderMismatch)
+	failMethod.Store("tools/list")
+	if err = g.refresh(ctx); !errors.As(err, &wire) || wire.Code != mcp.CodeHeaderMismatch {
+		t.Fatalf("another method's error was rewritten: %v", err)
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err = g.Call(cancelled, "good", args); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancellation was rewritten: %v", err)
 	}
 }
