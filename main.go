@@ -152,6 +152,11 @@ func run(ctx context.Context, p core.Paths, cmd string, args []string) error {
 			fmt.Fprintln(os.Stderr, "mcpwarden: upstream matches mcpwarden.lock.json, nothing to review")
 			return nil
 		}
+		if out == "" {
+			if err := g.CanPin(); err != nil {
+				return fmt.Errorf("%w; `check` shows the changes", err)
+			}
+		}
 		printDrift(os.Stderr, os.Stderr, d, versionLine(serverName(p), rv, lv))
 		fmt.Fprint(os.Stderr, "\nPin this reviewed state? [y/N] ")
 		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
