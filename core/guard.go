@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -174,6 +175,18 @@ func Open(ctx context.Context, p Paths) (*Guard, error) {
 				return nil, fmt.Errorf("mcpwarden: server->client request %q not allowed", method)
 			}
 			return next(ctx, method, req)
+		}
+	})
+	// On a header mismatch CallTool re-lists and calls again with a tool Guard never checked.
+	client.AddSendingMiddleware(func(next mcp.MethodHandler) mcp.MethodHandler {
+		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+			res, err := next(ctx, method, req)
+			var wire *jsonrpc.Error
+			if method == "tools/call" && errors.As(err, &wire) && wire.Code == mcp.CodeHeaderMismatch {
+				// %v, not %w: the SDK must not find the code.
+				return nil, fmt.Errorf("mcpwarden: upstream rejected the call headers: %v", err)
+			}
+			return res, err
 		}
 	})
 	g.sess, err = client.Connect(ctx, &mcp.StreamableClientTransport{
