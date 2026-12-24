@@ -103,6 +103,8 @@ sequenceDiagram
   input schema.
 - **Server-to-client requests** (sampling, elicitation, roots) get an error: mcpwarden declares no client capabilities.
   Tool results that ask for client input (the 2026-07-28 input-required form) are refused.
+- **No retry with a re-read tool**: a call the server rejects for its headers fails; it is not sent again with a tool
+  definition listed behind the pins.
 - **Metadata**: upstream sees `mcpwarden/0.0.1` as client name and User-Agent; `_meta` is dropped from calls, results and
   every content block, and icons are dropped from tools and resource links.
 - **Network**: every HTTP request, redirects included, must go to an `allowed_hosts` entry over HTTPS. The OAuth token
@@ -115,6 +117,7 @@ sequenceDiagram
 | Tools per listing | 1000 |
 | Pages per listing | 100 |
 | Response body (non-stream) | 16 MiB |
+| One server-sent event | 16 MiB (the SDK's `mcp.DefaultMaxEventSize`) |
 | `tools/list` | 30 s |
 | One tool call | 60 s (`call_timeout_seconds`) |
 | `check -hook` | 25 s |
