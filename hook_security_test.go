@@ -81,6 +81,19 @@ func TestServerDirResolvesNamesOnly(t *testing.T) {
 	}
 }
 
+// Without a home directory there is no default root: a relative one would read the current directory.
+func TestServersRootNeedsHomeOrEnv(t *testing.T) {
+	t.Setenv("HOME", "")
+	t.Setenv("MCPWARDEN_ROOT", "")
+	if r, err := serversRoot(); err == nil {
+		t.Errorf("got %q", r)
+	}
+	t.Setenv("MCPWARDEN_ROOT", "/srv/acme")
+	if r, err := serversRoot(); err != nil || r != "/srv/acme" {
+		t.Errorf("got %q, %v", r, err)
+	}
+}
+
 // The report says which server version was reviewed and which one is live now.
 func TestVersionLine(t *testing.T) {
 	if got := versionLine("acme", "0.10.0", "0.11.0"); got != "server acme: reviewed 0.10.0 → live 0.11.0" {

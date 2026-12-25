@@ -267,3 +267,34 @@ func TestFirstSentence(t *testing.T) {
 		}
 	}
 }
+
+// A description without a sentence end must not stall the listing, whatever its length.
+func TestFirstSentenceIsBounded(t *testing.T) {
+	want := strings.Repeat("1. ", 66) + "1…"
+	if got := firstSentence(strings.Repeat("1. ", 100_000)); got != want {
+		t.Errorf("got %q", got)
+	}
+	for _, n := range []int{maxSentence - 1, maxSentence} { // the full stop is rune n+1
+		got, want := firstSentence(strings.Repeat("é", n)+". Next one."), strings.Repeat("é", maxSentence-1)+"."
+		if n == maxSentence {
+			want = strings.Repeat("é", maxSentence-1) + "…"
+		}
+		if got != want {
+			t.Errorf("%d: got %q", n, got)
+		}
+	}
+}
+
+// Windows line ends are ordinary text, not something to flag.
+func TestCRLFIsALineEnd(t *testing.T) {
+	const s = "Get one item.\r\nReturns JSON.\r\n"
+	if got := firstSentence(s); got != "Get one item." {
+		t.Errorf("got %q", got)
+	}
+	if got := indented(s); got != "  | Get one item.\n  | Returns JSON.\n" {
+		t.Errorf("got %q", got)
+	}
+	if got := oneLine("a\rb"); got != "a\uFFFDb" {
+		t.Errorf("a lone carriage return is hidden: %q", got)
+	}
+}

@@ -117,12 +117,15 @@ func shownName(name string) string {
 	return scrub(fmt.Sprintf("%q", name))
 }
 
+// lf turns Windows line ends into newlines; scrub would flag their carriage returns.
+func lf(s string) string { return strings.ReplaceAll(s, "\r\n", "\n") }
+
 // oneLine scrubs server text and collapses its whitespace, so it cannot start a line or a column.
-func oneLine(s string) string { return strings.Join(strings.Fields(scrub(s)), " ") }
+func oneLine(s string) string { return strings.Join(strings.Fields(scrub(lf(s))), " ") }
 
 // indented scrubs server text and puts a fixed prefix on each line, so none passes for ours.
 func indented(s string) string {
-	return "  | " + strings.ReplaceAll(strings.TrimRight(scrub(s), "\n"), "\n", "\n  | ") + "\n"
+	return "  | " + strings.ReplaceAll(strings.TrimRight(scrub(lf(s)), "\n"), "\n", "\n  | ") + "\n"
 }
 
 // A sentence ends at . ! or ? before a space, unless a lower-case letter follows or the full stop
@@ -134,16 +137,18 @@ var (
 
 const maxSentence = 200 // runes
 
+// firstSentence looks only at the part it can show: the server chooses how long the text is.
 func firstSentence(s string) string {
 	s = oneLine(s)
-	for _, m := range sentenceEnd.FindAllStringIndex(s, -1) {
-		if s[m[0]] != '.' || !notAnEnd.MatchString(s[:m[0]]) {
-			s = s[:m[0]+1]
-			break
+	r := []rune(s)
+	head := string(r[:min(len(r), maxSentence+2)]) // a sentence end needs two characters after it
+	for _, m := range sentenceEnd.FindAllStringIndex(head, -1) {
+		if head[m[0]] != '.' || !notAnEnd.MatchString(head[:m[0]]) {
+			return head[:m[0]+1]
 		}
 	}
-	if r := []rune(s); len(r) > maxSentence {
-		s = string(r[:maxSentence-1]) + "…"
+	if len(r) > maxSentence {
+		return string(r[:maxSentence-1]) + "…"
 	}
 	return s
 }

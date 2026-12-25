@@ -43,7 +43,11 @@ func main() {
 	if named[cmd] && len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		dirSet := false
 		flag.Visit(func(f *flag.Flag) { dirSet = dirSet || f.Name == "dir" })
-		d, err := serverDir(serversRoot(), args[0])
+		root, err := serversRoot()
+		d := ""
+		if err == nil {
+			d, err = serverDir(root, args[0])
+		}
 		if err == nil && dirSet {
 			err = fmt.Errorf("give either -dir or a server name, not both")
 		}
@@ -78,12 +82,15 @@ func pathsFor(dir, cmd string, args []string) (core.Paths, error) {
 var named = map[string]bool{"serve": true, "login": true, "tools": true, "review": true, "check": true}
 
 // serversRoot holds one directory per guarded server: $MCPWARDEN_ROOT or ~/.config/mcpwarden/servers.
-func serversRoot() string {
+func serversRoot() (string, error) {
 	if r := os.Getenv("MCPWARDEN_ROOT"); r != "" {
-		return r
+		return r, nil
 	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".config", "mcpwarden", "servers")
+	home, err := os.UserHomeDir()
+	if err != nil { // never a relative root: the current directory may hold someone else's files
+		return "", fmt.Errorf("no home dir to find server names in, set MCPWARDEN_ROOT or use -dir: %w", err)
+	}
+	return filepath.Join(home, ".config", "mcpwarden", "servers"), nil
 }
 
 // serverDir resolves a server name under root; a name is one plain path segment.
