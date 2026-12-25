@@ -103,7 +103,7 @@ func acmeTools() []*mcp.Tool {
 		{Name: "list_items", Title: "List items", Description: "List items,\n  e.g. open ones. Second sentence.",
 			InputSchema: map[string]any{"type": "object", "properties": map[string]any{"q": map[string]any{"description": "a <b>"}}},
 			Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: &no}},
-		{Name: "delete_item", Description: "Delete an item.", Annotations: &mcp.ToolAnnotations{Title: "Delete"}},
+		{Name: "delete_item", Description: "Delete an item.", Title: " \n", Annotations: &mcp.ToolAnnotations{Title: "Delete"}},
 		{Name: "both", Description: strings.Repeat("é", 300)},
 	}
 }
@@ -235,14 +235,32 @@ func TestClosedHostileText(t *testing.T) {
 	}
 }
 
+// Without a home directory only the listing works: it needs none.
+func TestClosedNeedsNoHome(t *testing.T) {
+	dir := closedDir(t, acmeConfig, "1", acmeTools())
+	t.Setenv("HOME", "")
+	want := core.Paths{Config: filepath.Join(dir, "mcpwarden.json"), Lock: filepath.Join(dir, "mcpwarden.lock.json")}
+	if p, err := pathsFor(dir, "tools", []string{"-closed"}); err != nil || p != want {
+		t.Errorf("got %+v, %v", p, err)
+	}
+	for cmd, args := range map[string][]string{"tools": nil, "serve": nil, "call": {"-closed"}} {
+		if _, err := pathsFor(dir, cmd, args); err == nil {
+			t.Errorf("%s ran without a home directory", cmd)
+		}
+	}
+}
+
 func TestFirstSentence(t *testing.T) {
 	for in, want := range map[string]string{
-		"":                               "",
-		"One. Two.":                      "One.",
-		"Reads v1.2 files, e.g. a. Then": "Reads v1.2 files, e.g. a.",
-		"Really? Yes":                    "Really?",
-		"no end\n\n here":                "no end here",
-		strings.Repeat("é", 200):         strings.Repeat("é", 200),
+		"":                                "",
+		"One. Two.":                       "One.",
+		"Reads v1.2 files, e.g. it. Then": "Reads v1.2 files, e.g. it.",
+		"Deletes, e.g. GitHub issues. X":  "Deletes, e.g. GitHub issues.",
+		"1. Delete all. 2. Stop":          "1. Delete all.",
+		"Moves (approx. 5) items. X":      "Moves (approx. 5) items.",
+		"Really? Yes":                     "Really?",
+		"no end\n\n here":                 "no end here",
+		strings.Repeat("é", 200):          strings.Repeat("é", 200),
 	} {
 		if got := firstSentence(in); got != want {
 			t.Errorf("firstSentence(%q) = %q, want %q", in, got, want)

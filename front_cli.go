@@ -53,11 +53,11 @@ func cliClosed(w io.Writer, p core.Paths, tool *string) error {
 		if c.Denied {
 			reason = "denied"
 		}
-		title := t.Title
+		title := oneLine(t.Title)
 		if title == "" && t.Annotations != nil {
-			title = t.Annotations.Title
+			title = oneLine(t.Annotations.Title)
 		}
-		if title = oneLine(title); title == "" {
+		if title == "" {
 			title = "(no title)"
 		}
 		if tool == nil {
@@ -125,15 +125,22 @@ func indented(s string) string {
 	return "  | " + strings.ReplaceAll(strings.TrimRight(scrub(s), "\n"), "\n", "\n  | ") + "\n"
 }
 
-// A sentence ends at . ! or ? before a space, unless a lower-case letter follows ("e.g. this").
-var sentenceEnd = regexp.MustCompile(`[.!?] [^\p{Ll}]`)
+// A sentence ends at . ! or ? before a space, unless a lower-case letter follows or the full stop
+// belongs to an abbreviation or a list number ("e.g. GitHub", "1. Delete"). In doubt the text goes on.
+var (
+	sentenceEnd = regexp.MustCompile(`[.!?] [^\p{Ll}]`)
+	notAnEnd    = regexp.MustCompile(`(?i)(^|[^\pL\pN])(\pL|\pN+|\S*\.\S*|etc|vs|approx|incl|excl|no|max|min)$`)
+)
 
 const maxSentence = 200 // runes
 
 func firstSentence(s string) string {
 	s = oneLine(s)
-	if m := sentenceEnd.FindStringIndex(s); m != nil {
-		s = s[:m[0]+1]
+	for _, m := range sentenceEnd.FindAllStringIndex(s, -1) {
+		if s[m[0]] != '.' || !notAnEnd.MatchString(s[:m[0]]) {
+			s = s[:m[0]+1]
+			break
+		}
 	}
 	if r := []rune(s); len(r) > maxSentence {
 		s = string(r[:maxSentence-1]) + "…"

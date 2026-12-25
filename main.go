@@ -55,7 +55,7 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	paths, err := core.DefaultPaths(*dir)
+	paths, err := pathsFor(*dir, cmd, args)
 	if err == nil {
 		err = run(ctx, paths, cmd, args)
 	}
@@ -63,6 +63,16 @@ func main() {
 		fmt.Fprintln(os.Stderr, "mcpwarden:", err)
 		os.Exit(1)
 	}
+}
+
+// pathsFor is core.DefaultPaths, except that `tools -closed` also works without a home directory:
+// it reads only the config and the lock.
+func pathsFor(dir, cmd string, args []string) (core.Paths, error) {
+	p, err := core.DefaultPaths(dir)
+	if err != nil && cmd == "tools" && len(args) > 0 && args[0] == "-closed" {
+		return core.Paths{Config: filepath.Join(dir, "mcpwarden.json"), Lock: filepath.Join(dir, "mcpwarden.lock.json")}, nil
+	}
+	return p, err
 }
 
 var named = map[string]bool{"serve": true, "login": true, "tools": true, "review": true, "check": true}
