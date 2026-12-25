@@ -22,7 +22,7 @@ flowchart LR
 | OAuth | `core/oauth.go` | Dynamic client registration, PKCE, browser login on `login` only, refresh under a file lock |
 | Audit | `core/audit.go` | Append-only JSONL log, 0600, secret-looking values masked |
 | MCP front | `front_mcp.go` | The stdio MCP server Claude Code talks to |
-| CLI front | `front_cli.go` | `tools` and `call` for agents that should read no server text at all |
+| CLI front | `front_cli.go` | `tools` and `call` for agents that should read no server text; `tools -closed` shows it on request, for the pinned tools kept closed |
 | Hook front | `front_hook.go` | `check -hook` output for the Claude Code SessionStart hook; macOS notification |
 
 ## What is pinned
@@ -65,8 +65,8 @@ is never shown, new tools under any name, withheld instructions) is written to t
 not to the model; the server keeps working. A new tool is withheld until `review` pins it, so it reaches the model only
 after you have read it; a new tool under an allowlisted name gets its own section and a warning, since pinning is what
 shows it to the model. With no lock at all nothing was reviewed, so everything quarantines. `check` exits 3 only on
-quarantine; `review` shows all sections and pins them together. Server-chosen object keys are quoted and control
-characters are replaced before anything reaches the terminal.
+quarantine; `review` shows all sections and pins them together. Server-chosen object keys are quoted, and control,
+bidirectional and invisible characters are replaced in the diff before it reaches the terminal.
 
 While a server is quarantined, the client sees no tools from it and every call is refused inside mcpwarden; nothing is
 sent upstream. The state is recomputed from the lock on every start, so restarting does not lift a quarantine.

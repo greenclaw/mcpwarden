@@ -41,7 +41,8 @@ Four things make a third-party MCP server risky. Each has a fix you can check in
   withheld instructions) are logged and shown to you, and the server stays up.
 - **Text written for your model.** Server instructions and tool descriptions are prompts written by someone else.
   Instructions are withheld by default. With the CLI front (`mcpwarden tools`, `mcpwarden call`) the model uses tools
-  through your own one-line summaries and reads no server text at all.
+  through your own one-line summaries and reads no server text. `mcpwarden tools -closed` shows the server's text on
+  request, as plain `check` does for changes: it lists the pinned tools you keep closed, so you can decide on one.
 - **Fishing through arguments.** One of the most successful published MCP attacks talks the model into sending a
   parameter the schema never declared. MCPWarden refuses any call with a key outside the pinned schema, before anything
   leaves your machine.

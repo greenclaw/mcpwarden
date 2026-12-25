@@ -10,9 +10,9 @@ mcpwarden assumes the server may be hostile or merely curious (for example, it m
 
 | Attack | What it looks like | mcpwarden's control |
 |---|---|---|
-| Tool poisoning | Instructions hidden in a tool description or schema | The model sees only allowlisted tools; a reviewed pin is required first |
+| Tool poisoning | Instructions hidden in a tool description or schema | The model is offered only allowlisted tools; a reviewed pin is required first. `tools -closed` shows a closed tool's text on request, scrubbed and labelled as the server's words |
 | Rug pull | A tool is redefined after it was approved | Hash of the full definition; a change to any tool the model can see quarantines the **whole** server |
-| New tool fishing for data | A new tool asks for usage, model, system prompt | New tools, under any name, stay withheld until you review and pin them, and you are told they appeared; only allowlisted tools are ever exposed; tools on your `deny` list never are |
+| New tool fishing for data | A new tool asks for usage, model, system prompt | New tools, under any name, stay withheld until you review and pin them, and you are told they appeared; only allowlisted tools are ever exposed (once pinned, `tools -closed` can show a closed tool's text, but not call it); tools on your `deny` list never are |
 | Out-of-scope parameters | The model is talked into sending a key the schema never declared | Calls with undeclared keys are refused before sending |
 | Instructions injection | Server instructions steer the model before any call | Instructions are withheld by default |
 | Server-to-client requests | Sampling (reveals the model), elicitation (phishing the user), roots (local paths) | Not advertised; refused, including input-required results |

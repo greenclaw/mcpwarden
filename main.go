@@ -19,6 +19,9 @@ const usage = `usage: mcpwarden [-dir DIR] <command> [NAME]   (NAME: a server un
   serve                 MCP stdio server for Claude Code (default)
   login                 connect once (browser login if needed) and exit
   tools                 list exposed tools (pinned + allowlisted)
+  tools [NAME] -closed [TOOL]
+                        list the pinned tools kept closed and why, or show TOOL in full, in the
+                        server's own words; reads only the config and the lock, no network
   call TOOL [JSON]      call an exposed tool, print result JSON
   review [-out FILE]    show what changed since the last review, then ask to pin it (terminal only);
                         -out: write the pinned state to FILE instead of the lock (which stays as it
@@ -40,7 +43,11 @@ func main() {
 	if named[cmd] && len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		dirSet := false
 		flag.Visit(func(f *flag.Flag) { dirSet = dirSet || f.Name == "dir" })
-		d, err := serverDir(serversRoot(), args[0])
+		root, err := serversRoot()
+		d := ""
+		if err == nil {
+			d, err = serverDir(root, args[0])
+		}
 		if err == nil && dirSet {
 			err = fmt.Errorf("give either -dir or a server name, not both")
 		}
@@ -52,7 +59,7 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	paths, err := core.DefaultPaths(*dir)
+	paths, err := pathsFor(*dir, cmd, args)
 	if err == nil {
 		err = run(ctx, paths, cmd, args)
 	}
@@ -62,15 +69,28 @@ func main() {
 	}
 }
 
+// pathsFor is core.DefaultPaths, except that `tools -closed` also works without a home directory:
+// it reads only the config and the lock.
+func pathsFor(dir, cmd string, args []string) (core.Paths, error) {
+	p, err := core.DefaultPaths(dir)
+	if err != nil && cmd == "tools" && len(args) > 0 && args[0] == "-closed" {
+		return core.Paths{Config: filepath.Join(dir, "mcpwarden.json"), Lock: filepath.Join(dir, "mcpwarden.lock.json")}, nil
+	}
+	return p, err
+}
+
 var named = map[string]bool{"serve": true, "login": true, "tools": true, "review": true, "check": true}
 
 // serversRoot holds one directory per guarded server: $MCPWARDEN_ROOT or ~/.config/mcpwarden/servers.
-func serversRoot() string {
+func serversRoot() (string, error) {
 	if r := os.Getenv("MCPWARDEN_ROOT"); r != "" {
-		return r
+		return r, nil
 	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".config", "mcpwarden", "servers")
+	home, err := os.UserHomeDir()
+	if err != nil { // never a relative root: the current directory may hold someone else's files
+		return "", fmt.Errorf("no home dir to find server names in, set MCPWARDEN_ROOT or use -dir: %w", err)
+	}
+	return filepath.Join(home, ".config", "mcpwarden", "servers"), nil
 }
 
 // serverDir resolves a server name under root; a name is one plain path segment.
@@ -100,6 +120,15 @@ func run(ctx context.Context, p core.Paths, cmd string, args []string) error {
 	}
 	if cmd == "review" && !isTerminal(os.Stdin) {
 		return fmt.Errorf("review needs a person at a terminal (stdin is not a TTY); an agent cannot pin")
+	}
+	if cmd == "tools" {
+		closed, tool, err := closedArgs(args)
+		if err != nil {
+			return err
+		}
+		if closed { // before Open, which needs the network and a writable home
+			return cliClosed(os.Stdout, p, tool)
+		}
 	}
 	g, err := core.Open(ctx, p)
 	if err != nil {

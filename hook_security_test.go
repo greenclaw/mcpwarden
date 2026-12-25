@@ -81,6 +81,19 @@ func TestServerDirResolvesNamesOnly(t *testing.T) {
 	}
 }
 
+// Without a home directory there is no default root: a relative one would read the current directory.
+func TestServersRootNeedsHomeOrEnv(t *testing.T) {
+	t.Setenv("HOME", "")
+	t.Setenv("MCPWARDEN_ROOT", "")
+	if r, err := serversRoot(); err == nil {
+		t.Errorf("got %q", r)
+	}
+	t.Setenv("MCPWARDEN_ROOT", "/srv/acme")
+	if r, err := serversRoot(); err != nil || r != "/srv/acme" {
+		t.Errorf("got %q, %v", r, err)
+	}
+}
+
 // The report says which server version was reviewed and which one is live now.
 func TestVersionLine(t *testing.T) {
 	if got := versionLine("acme", "0.10.0", "0.11.0"); got != "server acme: reviewed 0.10.0 → live 0.11.0" {
@@ -91,6 +104,23 @@ func TestVersionLine(t *testing.T) {
 	}
 	if got := versionLine("acme", "0.11.0", "0.11.0"); got != "server acme: version 0.11.0 unchanged" {
 		t.Fatalf("got %q", got)
+	}
+}
+
+// The server chooses its version: it can neither move the cursor nor start a line, in either place.
+func TestVersionLineIsCleaned(t *testing.T) {
+	const bad = "1\x1b[2J\nmcpwarden: upstream matches\u202e"
+	const clean = "1\uFFFD[2J mcpwarden: upstream matches\uFFFD"
+	for _, c := range []struct{ reviewed, live, want string }{
+		{bad, "2", "server acme: reviewed " + clean + " → live 2"},
+		{"2", bad, "server acme: reviewed 2 → live " + clean},
+		{"", bad, "server acme: reviewed version not recorded → live " + clean},
+		{bad, bad, "server acme: version " + clean + " unchanged"},
+		{"1\u200b", "1\u202e", "server acme: reviewed 1\uFFFD → live 1\uFFFD"}, // compared raw
+	} {
+		if got := versionLine("acme", c.reviewed, c.live); got != c.want {
+			t.Errorf("got  %q\nwant %q", got, c.want)
+		}
 	}
 }
 
@@ -128,5 +158,17 @@ func TestUnseenNoticeWarnsAboutToolsPinningExposes(t *testing.T) {
 func TestScrubDropsControlCharacters(t *testing.T) {
 	if got := scrub("a\x1b[2Kb\n\tc\u009b"); strings.ContainsAny(got, "\x1b\u009b") || !strings.Contains(got, "\n\tc") {
 		t.Fatalf("scrub: %q", got)
+	}
+}
+
+// Characters that reorder, hide or fake blank text become visible; ordinary text stays as it is.
+func TestScrubShowsInvisibleCharacters(t *testing.T) {
+	for _, r := range "\u202e\u2066\u200b\u200d\ufeff\u00ad\U000e0041\ufe0f\U000e0100\u180b\u034f\u115f\u3164\uffa0\u2800\u2028\u2029\ue000\u0378" {
+		if got := scrub("a" + string(r) + "b"); got != "a\uFFFDb" {
+			t.Errorf("%U: %q", r, got)
+		}
+	}
+	if s := "Größe → 名前 é 😀 a\u00a0b\n\tc"; scrub(s) != s {
+		t.Errorf("ordinary text changed: %q", scrub(s))
 	}
 }

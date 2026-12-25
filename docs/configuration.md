@@ -38,7 +38,8 @@ mcpwarden [-dir DIR] <command>
 |---|---|---|
 | `serve` (default) | MCP stdio server for Claude Code | 1 on fatal error |
 | `login` | Connect once; opens a browser for OAuth if there is no valid token | 1 on error |
-| `tools` | Print exposed tools with your summaries | 0 |
+| `tools` | Print exposed tools with your summaries; any argument other than `-closed` is refused | 0, 1 on error |
+| `tools [NAME] -closed [TOOL]` | List the pinned tools that are not in `allow` or are in `deny`, with the reason and the server's title, marks and first sentence; with TOOL, its full description and input schema. Reads only `mcpwarden.json` and the lock: no network, no audit line, nothing written | 0, 1 without a lock or when TOOL is not a closed pinned tool |
 | `call TOOL [JSON]` | Call an exposed tool, print the result JSON | 1 if refused or failed |
 | `review` | Show the server versions and every change since the last review, in colour on a terminal, then ask to pin it; refuses without a terminal, and before asking when it cannot write the lock (`-out FILE` writes the pins elsewhere) | 1 if not pinned |
 | `check` | Compare upstream with the lock, change nothing, print the diff | 0 clean or only drift the model never sees, 3 quarantine, 1 error |
