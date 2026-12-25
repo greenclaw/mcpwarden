@@ -19,6 +19,9 @@ const usage = `usage: mcpwarden [-dir DIR] <command> [NAME]   (NAME: a server un
   serve                 MCP stdio server for Claude Code (default)
   login                 connect once (browser login if needed) and exit
   tools                 list exposed tools (pinned + allowlisted)
+  tools [NAME] -closed [TOOL]
+                        list the pinned tools kept closed and why, or show TOOL in full, in the
+                        server's own words; reads only the config and the lock, no network
   call TOOL [JSON]      call an exposed tool, print result JSON
   review [-out FILE]    show what changed since the last review, then ask to pin it (terminal only);
                         -out: write the pinned state to FILE instead of the lock (which stays as it
@@ -100,6 +103,15 @@ func run(ctx context.Context, p core.Paths, cmd string, args []string) error {
 	}
 	if cmd == "review" && !isTerminal(os.Stdin) {
 		return fmt.Errorf("review needs a person at a terminal (stdin is not a TTY); an agent cannot pin")
+	}
+	if cmd == "tools" {
+		closed, tool, err := closedArgs(args)
+		if err != nil {
+			return err
+		}
+		if closed { // before Open, which needs the network and a writable home
+			return cliClosed(os.Stdout, p, tool)
+		}
 	}
 	g, err := core.Open(ctx, p)
 	if err != nil {

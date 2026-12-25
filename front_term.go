@@ -95,13 +95,19 @@ func printDrift(w io.Writer, f *os.File, d core.Drift, versions string) {
 	}
 }
 
-// scrub makes control characters other than newline and tab visible, so server text cannot
-// move the cursor or erase lines of the diff the person is reviewing.
+// scrub replaces every character that moves the cursor, reorders or breaks lines, or shows as
+// nothing with U+FFFD, except newline and tab: server text can neither rewrite what the reader sees
+// nor carry text that only a model reads. C holds controls, bidirectional, zero-width and tag
+// characters; U+2800 is the blank braille pattern.
 func scrub(s string) string {
 	return strings.Map(func(r rune) rune {
-		if r == '\n' || r == '\t' || !unicode.IsControl(r) {
+		if r == '\n' || r == '\t' {
 			return r
 		}
-		return '\uFFFD'
+		if r == '\u2028' || r == '\u2029' || r == '\u2800' ||
+			unicode.In(r, unicode.C, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point) {
+			return '\uFFFD'
+		}
+		return r
 	}, s)
 }

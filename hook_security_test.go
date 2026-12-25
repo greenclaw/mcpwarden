@@ -130,3 +130,15 @@ func TestScrubDropsControlCharacters(t *testing.T) {
 		t.Fatalf("scrub: %q", got)
 	}
 }
+
+// Characters that reorder, hide or fake blank text become visible; ordinary text stays as it is.
+func TestScrubShowsInvisibleCharacters(t *testing.T) {
+	for _, r := range "\u202e\u2066\u200b\u200d\ufeff\u00ad\U000e0041\ufe0f\U000e0100\u180b\u034f\u115f\u3164\uffa0\u2800\u2028\u2029\ue000\u0378" {
+		if got := scrub("a" + string(r) + "b"); got != "a\uFFFDb" {
+			t.Errorf("%U: %q", r, got)
+		}
+	}
+	if s := "Größe → 名前 é 😀 a\u00a0b\n\tc"; scrub(s) != s {
+		t.Errorf("ordinary text changed: %q", scrub(s))
+	}
+}
