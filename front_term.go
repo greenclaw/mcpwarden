@@ -54,15 +54,16 @@ func colorize(diff string) string {
 	return strings.Join(lines, "\n")
 }
 
-// versionLine says which server version the pins were reviewed against and which one is live.
+// versionLine says which server version the pins were reviewed against and which one is live. Both
+// are the server's text: compared as they are, printed cleaned.
 func versionLine(name, reviewed, live string) string {
 	switch {
 	case reviewed == "":
-		return fmt.Sprintf("server %s: reviewed version not recorded → live %s", name, live)
+		return fmt.Sprintf("server %s: reviewed version not recorded → live %s", name, oneLine(live))
 	case reviewed == live:
-		return fmt.Sprintf("server %s: version %s unchanged", name, live)
+		return fmt.Sprintf("server %s: version %s unchanged", name, oneLine(live))
 	default:
-		return fmt.Sprintf("server %s: reviewed %s → live %s", name, reviewed, live)
+		return fmt.Sprintf("server %s: reviewed %s → live %s", name, oneLine(reviewed), oneLine(live))
 	}
 }
 

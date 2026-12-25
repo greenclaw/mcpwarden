@@ -94,6 +94,23 @@ func TestVersionLine(t *testing.T) {
 	}
 }
 
+// The server chooses its version: it can neither move the cursor nor start a line, in either place.
+func TestVersionLineIsCleaned(t *testing.T) {
+	const bad = "1\x1b[2J\nmcpwarden: upstream matches\u202e"
+	const clean = "1\uFFFD[2J mcpwarden: upstream matches\uFFFD"
+	for _, c := range []struct{ reviewed, live, want string }{
+		{bad, "2", "server acme: reviewed " + clean + " → live 2"},
+		{"2", bad, "server acme: reviewed 2 → live " + clean},
+		{"", bad, "server acme: reviewed version not recorded → live " + clean},
+		{bad, bad, "server acme: version " + clean + " unchanged"},
+		{"1\u200b", "1\u202e", "server acme: reviewed 1\uFFFD → live 1\uFFFD"}, // compared raw
+	} {
+		if got := versionLine("acme", c.reviewed, c.live); got != c.want {
+			t.Errorf("got  %q\nwant %q", got, c.want)
+		}
+	}
+}
+
 // Old and new text lines get their own colours, with the changed span highlighted in each.
 func TestColorizeOldAndNewText(t *testing.T) {
 	out := colorize("    ~ description:\n      - \"a [-b-] c\"\n      + \"a {+d+} c\"\n")
